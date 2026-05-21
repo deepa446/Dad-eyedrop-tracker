@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Eye Drop Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --deep: #0a3a5c; --mid: #1a6896; --accent: #f7a94b;
+    --soft: #e8f6ff; --white: #ffffff; --done: #2fbb7f;
+    --undone: #cce6f7; --text: #1a2e3b; --muted: #6b93ae;
+    --radius: 18px; --shadow: 0 4px 24px rgba(10,58,92,0.10);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; background: linear-gradient(160deg, #dff3ff 0%, #b3d9f5 60%, #e8f0ff 100%); min-height: 100vh; color: var(--text); font-size: 18px; }
+
+  header { background: var(--deep); color: white; padding: 28px 24px 22px; text-align: center; position: relative; overflow: hidden; }
+  header::before { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at top right, #1a6896 0%, transparent 60%); pointer-events: none; }
+  header .eye-icon { font-size: 2.8rem; margin-bottom: 6px; }
+  header h1 { font-family: 'Playfair Display', serif; font-size: 2.2rem; font-weight: 700; line-height: 1.2; }
+  header p.sub { font-size: 1rem; color: #9fd4f5; margin-top: 6px; font-weight: 300; }
+
+  .progress-wrap { background: var(--white); margin: 18px 16px 0; border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
+  .progress-label { display: flex; justify-content: space-between; font-size: 1rem; color: var(--muted); margin-bottom: 10px; font-weight: 500; }
+  .progress-bar-bg { background: var(--undone); border-radius: 100px; height: 12px; overflow: hidden; }
+  .progress-bar-fill { background: linear-gradient(90deg, var(--mid), var(--done)); height: 100%; border-radius: 100px; transition: width 0.7s cubic-bezier(.4,0,.2,1); }
+  .week-display { font-family: 'Playfair Display', serif; font-size: 1.3rem; color: var(--deep); font-weight: 700; margin-top: 8px; text-align: center; }
+
+  main { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+
+  .date-nav { display: flex; align-items: center; justify-content: space-between; background: var(--white); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
+  .date-nav button { background: var(--soft); border: none; border-radius: 12px; width: 52px; height: 52px; font-size: 1.8rem; cursor: pointer; color: var(--mid); transition: background 0.2s, transform 0.1s; display: flex; align-items: center; justify-content: center; }
+  .date-nav button:hover { background: var(--undone); transform: scale(1.08); }
+  .date-nav button:disabled { opacity: 0.3; cursor: default; transform: none; }
+  .date-center { text-align: center; }
+  .date-center .day-name { font-size: 1rem; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); font-weight: 500; }
+  .date-center .date-full { font-family: 'Playfair Display', serif; font-size: 1.7rem; color: var(--deep); font-weight: 700; }
+  .date-center .today-badge { display: inline-block; background: var(--accent); color: white; font-size: 0.9rem; font-weight: 700; letter-spacing: 1px; border-radius: 20px; padding: 3px 16px; margin-top: 4px; text-transform: uppercase; }
+
+  .drop-card { background: var(--white); border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow); }
+  .drop-card h2 { font-family: 'Playfair Display', serif; font-size: 1.6rem; color: var(--deep); margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+  .drop-card .freq-label { font-size: 1rem; color: var(--muted); margin-bottom: 18px; }
+  .doses-grid { display: flex; gap: 12px; flex-wrap: wrap; }
+
+  .dose-btn {
+    flex: 1; min-width: 70px;
+    border: 3px solid var(--undone); background: var(--soft);
+    border-radius: 16px; padding: 18px 8px; text-align: center;
+    cursor: pointer; transition: all 0.25s cubic-bezier(.4,0,.2,1);
+    position: relative; outline: none;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none; -webkit-user-select: none;
+  }
+  .dose-btn .dose-time { font-size: 0.95rem; color: var(--muted); font-weight: 600; margin-bottom: 10px; }
+  .dose-btn .dose-icon { font-size: 2.2rem; display: block; line-height: 1; margin-bottom: 8px; transition: transform 0.3s; }
+  .dose-btn .dose-status { font-size: 0.95rem; font-weight: 700; color: var(--muted); }
+  .dose-btn.done { border-color: var(--done); background: #e6faf3; }
+  .dose-btn.done .dose-time { color: #1a9463; }
+  .dose-btn.done .dose-status { color: var(--done); }
+  .dose-btn.done .dose-icon { transform: scale(1.15); }
+  .dose-btn:active { transform: scale(0.95); }
+
+  .hold-ring { display: none; position: absolute; inset: 0; border-radius: 14px; pointer-events: none; border: 4px solid transparent; transition: none; }
+  .dose-btn.done .hold-ring { display: block; }
+  .dose-btn.holding .hold-ring { border-color: rgba(220,60,60,0.5); animation: pulseRing 1.2s linear forwards; }
+  @keyframes pulseRing { 0% { box-shadow: inset 0 0 0 0px rgba(220,60,60,0.1); } 100% { box-shadow: inset 0 0 0 40px rgba(220,60,60,0.2); } }
+
+  .hold-hint { font-size: 0.78rem; color: #e05555; margin-top: 6px; opacity: 0; transition: opacity 0.2s; font-weight: 600; }
+  .dose-btn.holding .hold-hint { opacity: 1; }
+
+  @keyframes ripple { 0% { transform: scale(0.8); opacity: 0.6; } 100% { transform: scale(2.4); opacity: 0; } }
+  .dose-btn.pop::after { content: ''; position: absolute; inset: 0; background: var(--done); border-radius: 14px; animation: ripple 0.4s ease-out forwards; pointer-events: none; }
+
+  .day-summary { background: var(--deep); color: white; border-radius: var(--radius); padding: 22px 24px; display: flex; align-items: center; gap: 16px; box-shadow: var(--shadow); }
+  .day-summary .big-emoji { font-size: 2.8rem; }
+  .day-summary .summary-text h3 { font-family: 'Playfair Display', serif; font-size: 1.4rem; }
+  .day-summary .summary-text p { font-size: 1rem; color: #9fd4f5; margin-top: 4px; }
+
+  .notes-card { background: var(--white); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
+  .notes-card label { font-size: 0.9rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 600; display: block; margin-bottom: 10px; }
+  .notes-card textarea { width: 100%; border: 2px solid var(--undone); border-radius: 12px; padding: 12px 14px; font-family: 'DM Sans', sans-serif; font-size: 1rem; color: var(--text); resize: none; height: 80px; outline: none; transition: border 0.2s; background: var(--soft); }
+  .notes-card textarea:focus { border-color: var(--mid); }
+
+  footer { text-align: center; padding: 16px 16px 36px; font-size: 1rem; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eye-icon">👁️</div>
+  <h1>Eye Drop Tracker</h1>
+  <p class="sub">Post-Cataract Surgery Recovery</p>
+</header>
+
+<div class="progress-wrap">
+  <div class="progress-label">
+    <span>Recovery Progress</span>
+    <span id="progressPct">0%</span>
+  </div>
+  <div class="progress-bar-bg">
+    <div class="progress-bar-fill" id="progressFill" style="width:0%"></div>
+  </div>
+  <div class="week-display" id="weekDisplay">Week 1 of 12</div>
+</div>
+
+<main>
+  <div class="date-nav">
+    <button id="prevDay" onclick="changeDay(-1)">‹</button>
+    <div class="date-center">
+      <div class="day-name" id="dayName"></div>
+      <div class="date-full" id="dateFull"></div>
+      <div id="todayBadge"></div>
+    </div>
+    <button id="nextDay" onclick="changeDay(1)">›</button>
+  </div>
+
+  <div class="drop-card">
+    <h2>💧 Ketorolac</h2>
+    <div class="freq-label">4 times per day · Morning, Midday, Evening, Bedtime</div>
+    <div class="doses-grid" id="drop1Grid"></div>
+  </div>
+
+  <div class="drop-card">
+    <h2>💧 Difluprednate</h2>
+    <div class="freq-label">2 times per day · Morning, Evening</div>
+    <div class="doses-grid" id="drop2Grid"></div>
+  </div>
+
+  <div class="day-summary">
+    <div class="big-emoji" id="summaryEmoji">⏳</div>
+    <div class="summary-text">
+      <h3 id="summaryTitle">Today's doses</h3>
+      <p id="summaryDesc">Tap each dose when you've taken it</p>
+    </div>
+  </div>
+
+  <div class="notes-card">
+    <label>📝 Notes for today</label>
+    <textarea id="notesArea" placeholder="e.g. Felt some blurriness in the morning…" oninput="saveNote()"></textarea>
+  </div>
+</main>
+
+<footer>Wishing you a smooth recovery ❤️</footer>
+
+<script>
+const STORAGE_KEY = 'eyedrop_ranjan_v1';
+const START_DATE  = '2026-05-19';
+const TOTAL_WEEKS = 12;
+const DROP1_TIMES = ['Morning','Midday','Evening','Bedtime'];
+const DROP2_TIMES = ['Morning','Evening'];
+const HOLD_MS     = 1200;
+
+let doses = {};
+let notes = {};
+let viewDate = todayStr();
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function todayStr() {
+  const d = new Date();
+  return [d.getFullYear(), pad(d.getMonth()+1), pad(d.getDate())].join('-');
+}
+function pad(n) { return String(n).padStart(2,'0'); }
+function addDays(str, n) {
+  const [y,m,d] = str.split('-').map(Number);
+  const dt = new Date(y, m-1, d+n);
+  return [dt.getFullYear(), pad(dt.getMonth()+1), pad(dt.getDate())].join('-');
+}
+function dateLabel(str) {
+  const [y,m,d] = str.split('-').map(Number);
+  const dt = new Date(y, m-1, d);
+  const DAYS   = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return { dayName: DAYS[dt.getDay()], dateFull: `${MONTHS[m-1]} ${d}, ${y}` };
+}
+function daysSince(start) {
+  const [y1,m1,d1] = start.split('-').map(Number);
+  const [y2,m2,d2] = todayStr().split('-').map(Number);
+  return Math.floor((new Date(y2,m2-1,d2) - new Date(y1,m1-1,d1)) / 86400000);
+}
+
+// ── Persist ────────────────────────────────────────────────────────────────
+function save() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ doses, notes }));
+}
+function loadData() {
+  try {
+    const s = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (s) { doses = s.doses || {}; notes = s.notes || {}; }
+  } catch {}
+}
+
+// ── Dose logic ─────────────────────────────────────────────────────────────
+function markDone(dateStr, drop, slot) {
+  if (!doses[dateStr]) doses[dateStr] = {};
+  doses[dateStr][`${drop}_${slot}`] = true;
+  save(); renderDoses(); renderSummary();
+}
+function markUndone(dateStr, drop, slot) {
+  if (!doses[dateStr]) return;
+  doses[dateStr][`${drop}_${slot}`] = false;
+  save(); renderDoses(); renderSummary();
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function render() {
+  // Progress
+  const elapsed = Math.min(Math.max(daysSince(START_DATE), 0), TOTAL_WEEKS * 7);
+  const pct = Math.round((elapsed / (TOTAL_WEEKS * 7)) * 100);
+  document.getElementById('progressFill').style.width = pct + '%';
+  document.getElementById('progressPct').textContent = pct + '%';
+  const week = Math.min(Math.floor(elapsed / 7) + 1, TOTAL_WEEKS);
+  document.getElementById('weekDisplay').textContent = `Week ${week} of ${TOTAL_WEEKS}`;
+
+  renderDateNav();
+  renderDoses();
+  renderSummary();
+  renderNotes();
+}
+
+function renderDateNav() {
+  const today = todayStr();
+  const end   = addDays(START_DATE, TOTAL_WEEKS * 7 - 1);
+  const { dayName, dateFull } = dateLabel(viewDate);
+  document.getElementById('dayName').textContent  = dayName;
+  document.getElementById('dateFull').textContent = dateFull;
+  document.getElementById('todayBadge').innerHTML =
+    viewDate === today ? '<span class="today-badge">Today</span>' : '';
+  document.getElementById('prevDay').disabled = viewDate <= START_DATE;
+  document.getElementById('nextDay').disabled = viewDate >= end;
+}
+
+function renderDoses() {
+  buildGrid('drop1Grid', 'drop1', DROP1_TIMES);
+  buildGrid('drop2Grid', 'drop2', DROP2_TIMES);
+}
+
+function buildGrid(gridId, dropKey, times) {
+  const grid = document.getElementById(gridId);
+  grid.innerHTML = '';
+  const dayDoses = doses[viewDate] || {};
+
+  times.forEach((time, i) => {
+    const key  = `${dropKey}_${i}`;
+    const done = !!dayDoses[key];
+
+    const btn = document.createElement('button');
+    btn.className = 'dose-btn' + (done ? ' done' : '');
+    btn.innerHTML = `
+      <div class="hold-ring"></div>
+      <div class="dose-time">${time}</div>
+      <span class="dose-icon">${done ? '✅' : '💧'}</span>
+      <div class="dose-status">${done ? 'Done!' : 'Tap me'}</div>
+      ${done ? '<div class="hold-hint">Hold to undo</div>' : ''}
+    `;
+
+    if (!done) {
+      btn.addEventListener('click', () => {
+        btn.classList.add('pop');
+        setTimeout(() => btn.classList.remove('pop'), 400);
+        markDone(viewDate, dropKey, i);
+      });
+    } else {
+      let holdTimer = null;
+      let holding   = false;
+
+      const startHold = () => {
+        holding = true;
+        btn.classList.add('holding');
+        holdTimer = setTimeout(() => {
+          if (holding) { btn.classList.remove('holding'); markUndone(viewDate, dropKey, i); }
+        }, HOLD_MS);
+      };
+      const cancelHold = () => {
+        holding = false;
+        btn.classList.remove('holding');
+        clearTimeout(holdTimer);
+      };
+
+      btn.addEventListener('mousedown', startHold);
+      btn.addEventListener('touchstart', e => { e.preventDefault(); startHold(); }, { passive: false });
+      btn.addEventListener('mouseup',    cancelHold);
+      btn.addEventListener('mouseleave', cancelHold);
+      btn.addEventListener('touchend',   cancelHold);
+      btn.addEventListener('touchcancel',cancelHold);
+    }
+
+    grid.appendChild(btn);
+  });
+}
+
+function renderSummary() {
+  const dayDoses = doses[viewDate] || {};
+  const total = DROP1_TIMES.length + DROP2_TIMES.length;
+  let done = 0;
+  DROP1_TIMES.forEach((_, i) => { if (dayDoses[`drop1_${i}`]) done++; });
+  DROP2_TIMES.forEach((_, i) => { if (dayDoses[`drop2_${i}`]) done++; });
+  const today = viewDate === todayStr();
+
+  let emoji, title, desc;
+  if (done === total) {
+    emoji = '🎉'; title = 'All done for the day!';
+    desc  = today ? 'Amazing – every drop is checked off.' : 'All doses recorded for this day.';
+  } else if (done === 0) {
+    emoji = today ? '⏳' : '❌';
+    title = today ? 'Ready when you are' : 'No doses recorded';
+    desc  = today ? 'Tap each dose as you take it.' : `This day had ${total} missed doses.`;
+  } else {
+    emoji = '💪'; title = `${done} of ${total} done`;
+    desc  = today ? `Keep it up! ${total - done} more to go today.` : `Partial day – ${total - done} dose(s) missed.`;
+  }
+  document.getElementById('summaryEmoji').textContent = emoji;
+  document.getElementById('summaryTitle').textContent = title;
+  document.getElementById('summaryDesc').textContent  = desc;
+}
+
+function renderNotes() {
+  document.getElementById('notesArea').value = notes[viewDate] || '';
+}
+function saveNote() {
+  notes[viewDate] = document.getElementById('notesArea').value;
+  save();
+}
+function changeDay(n) {
+  viewDate = addDays(viewDate, n);
+  renderDateNav(); renderDoses(); renderSummary(); renderNotes();
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+loadData();
+render();
+</script>
+</body>
+</html>
